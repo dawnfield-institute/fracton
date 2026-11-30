@@ -9,6 +9,7 @@ Enhanced with PAC physics integration and variant generation capabilities.
 """
 
 import fracton
+from fracton.lang.primitives import detect_patterns
 import time
 import json
 import math
@@ -774,7 +775,7 @@ def gaia_meta_cognition(memory, context):
     # Medium entropy: structured self-reflection
     elif context.entropy > 0.4:
         # Analyze cognitive patterns and effectiveness
-        patterns = fracton.detect_patterns(memory, min_confidence=0.6)
+        patterns = detect_patterns(memory, min_confidence=0.6)
         
         reflection = {
             "cognitive_patterns": patterns,
@@ -942,7 +943,7 @@ def run_gaia_fracton_integration():
                 print(f"  • {insight}")
         
         # Show cognitive patterns discovered
-        patterns = fracton.detect_patterns(cognitive_field, min_confidence=0.5)
+        patterns = detect_patterns(cognitive_field, min_confidence=0.5)
         print(f"\nCognitive patterns discovered: {len(patterns)}")
         for pattern in patterns[:2]:
             print(f"  Pattern: {pattern.get('type', 'unknown')} "
