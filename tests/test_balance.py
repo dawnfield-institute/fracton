@@ -7,7 +7,7 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from fracton.balance import BALANCE_VERSION, balance_reading
+from fracton.balance import BALANCE_VERSION, balance_reading, build_stencil
 from fracton.balance import eca
 from fracton.balance.legacy import pa_ratio_v1_rule
 
@@ -121,3 +121,95 @@ def test_v1_reproduces_the_published_values():
     assert pa_ratio_v1_rule(124) == pytest.approx(1.0579, abs=5e-5)
     assert pa_ratio_v1_rule(137) == pytest.approx(1.0553, abs=5e-5)
     assert pa_ratio_v1_rule(54) == pytest.approx(0.4114, abs=5e-5)
+
+
+# --- v2.1: the space-time stencil -------------------------------------------------------------------------------
+
+
+def _reference_stencil(X, stencil, lag=1):
+    """Slow, independent plug-in reference for an arbitrary 1D stencil of (dt, dx) points."""
+    T, N = X.shape
+    t0 = max(dt for dt, _ in stencil)
+    pairs = []
+    for t in range(t0, T - lag):
+        for i in range(N):
+            ctx = tuple(X[t - dt, (i + dx) % N] for dt, dx in stencil)
+            pairs.append((ctx, X[t + lag, i]))
+    n = len(pairs)
+    joint = Counter(pairs); c_ctx = Counter(c for c, _ in pairs); c_next = Counter(y for _, y in pairs)
+    h_cond = -sum(m / n * math.log2(m / c_ctx[c]) for (c, _), m in joint.items())
+    h_next = -sum(m / n * math.log2(m / n) for m in c_next.values())
+    return h_cond, h_next - h_cond, h_next, n
+
+
+def test_defaults_reproduce_version_2_0_0():
+    """Pinned readings computed with fracton.balance 2.0.0 (fracton 32e7945) before the stencil existed."""
+    X = np.random.default_rng(11).integers(0, 3, (60, 50))
+    r0 = balance_reading(X, scope=0, correction="miller_madow")
+    r1 = balance_reading(X, scope=1, correction="miller_madow")
+    assert (r0.P, r0.A, r0.A_floor) == (1.5852226219321497, 9.767239978142328e-05, 0.0001098154097420867)
+    assert (r1.P, r1.A, r1.A_floor) == (1.585312128469964, 8.165861967057708e-06, 0.0004516893753008233)
+    r = balance_reading(eca.evolve(110, 300, 200, seed=7), scope=0)
+    assert (r.P, r.A, r.A_floor) == (0.9706590833256123, 0.018096431702256277, 1.9251642240369904e-06)
+    r = balance_reading(np.random.default_rng(12).normal(size=(30, 8, 9)), scope=1, bins=3)
+    assert (r.P, r.A) == (1.3931401204346112, 0.1918154268221901)
+
+
+@pytest.mark.parametrize("stencil,lag", [
+    (((0, 0),), 2),
+    (((0, -1), (0, 0)), 1),
+    (((0, 1), (1, 1)), 1),
+    (((0, 0), (1, 0), (2, 0)), 1),
+    (((0, -1), (0, 1), (2, 0)), 2),
+])
+def test_stencil_matches_an_independent_reference(stencil, lag):
+    X = np.random.default_rng(len(stencil) + lag).integers(0, 3, (40, 25))
+    r = balance_reading(X, stencil=stencil, lag=lag, shuffle_floor=False)
+    h_cond, mi, h_next, n = _reference_stencil(X, stencil, lag)
+    assert r.P == pytest.approx(h_cond, abs=1e-12)
+    assert r.A == pytest.approx(mi, abs=1e-12)
+    assert r.H == pytest.approx(h_next, abs=1e-12)
+    assert r.n_samples == n
+    assert r.history == max(dt for dt, _ in stencil) + 1 and r.scope is None
+
+
+def test_scope_and_history_are_builders_of_the_stencil():
+    X = np.random.default_rng(8).integers(0, 2, (50, 30, 20))
+    for scope, history in [(1, 1), (0, 3), (1, 2)]:
+        a = balance_reading(X, scope=scope, history=history)
+        b = balance_reading(X, stencil=build_stencil(2, scope, history))
+        assert (a.P, a.A, a.n_samples) == (b.P, b.A, b.n_samples)
+        assert a.stencil == b.stencil and a.history == history
+
+
+def test_history_resolves_a_period_four_cycle():
+    """In 0,1,0,2,... a depth-1 past cannot tell what follows 0; a depth-2 past can."""
+    seq = np.array([0, 1, 0, 2] * 30)
+    X = np.tile(seq[:, None], (1, 20))
+    one, two = balance_reading(X, history=1), balance_reading(X, history=2)
+    assert one.P > 0.4
+    assert two.P == pytest.approx(0.0, abs=1e-12) and two.b == pytest.approx(-1.0)
+
+
+def test_a_shift_rule_has_no_potential_in_its_comoving_frame():
+    """Rule 170 shifts the pattern one cell per step: the rest-frame own past carries nothing, the co-moving one all."""
+    h = eca.evolve(170, 300, 200, seed=3)
+    rest = balance_reading(h)
+    moving = balance_reading(h, stencil=[(0, 1)])
+    assert rest.b > 0.99
+    assert moving.P == pytest.approx(0.0, abs=1e-12) and moving.b == pytest.approx(-1.0)
+
+
+def test_bad_stencils_raise():
+    X = np.zeros((10, 10), dtype=int)
+    for bad in ([], [(0, 0), (0, 0)], [(-1, 0)], [(0,)], [(0, 0, 0)]):
+        with pytest.raises(ValueError):
+            balance_reading(X, stencil=bad)
+    with pytest.raises(ValueError):
+        balance_reading(X, stencil=[(0, 0)], scope=1)
+    with pytest.raises(ValueError):
+        balance_reading(X, stencil=[(0, 0)], history=2)
+    with pytest.raises(ValueError):
+        balance_reading(X, history=0)
+    with pytest.raises(ValueError):
+        balance_reading(X, history=10)  # no step left beyond the history

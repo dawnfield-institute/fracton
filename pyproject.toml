@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fracton"
-version = "2.2.0"
+version = "2.3.0"
 description = "Dawn Field Theory computational SDK — PAC/SEC/MED math, physics operators, and recursive infrastructure"
 readme = "README.md"
 license = {text = "Apache-2.0"}
