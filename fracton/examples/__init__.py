@@ -6,6 +6,7 @@ infodynamics research applications and recursive computation patterns.
 """
 
 import fracton
+from fracton.lang.primitives import detect_patterns
 import time
 import math
 
@@ -62,7 +63,7 @@ def pattern_crystallizer(memory, context):
         subset_size = max(1, len(data) // (context.depth + 1))
         subset = data[:subset_size]
         
-        patterns = fracton.detect_patterns(memory, min_confidence=0.6)
+        patterns = detect_patterns(memory, min_confidence=0.6)
         
         # Recursively analyze remaining data
         remaining_data = data[subset_size:]
@@ -463,11 +464,7 @@ def run_all_examples():
         print("\n" + "="*50)
         print("All examples completed successfully!")
         
-        # Show runtime statistics
-        stats = fracton.get_runtime_stats()
-        print(f"\nRuntime Statistics:")
-        print(f"  Version: {stats.get('version', 'unknown')}")
-        print(f"  Memory fields created: {stats.get('memory_fields', 0)}")
+        print(f"\nFracton {fracton.__version__}")
         
     except Exception as e:
         print(f"\nError running examples: {e}")

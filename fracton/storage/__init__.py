@@ -2,81 +2,28 @@
 Fracton Storage Module
 ======================
 
-Kronos-based persistent storage for PAC-Lazy substrate.
+KRONOS v2: a conceptual genealogy tree on the PAC-Lazy substrate.
 
 Provides:
-- KronosMemory: Unified semantic memory with PAC+SEC+PAS
-- KronosBackend: Low-level storage interface
-- FDOSerializer: PAC delta ↔ FDO format conversion
-- TemporalIndex: Time-based pattern retrieval
-- EpisodeTracker: Field evolution sequences
+- KronosGraph: the genealogy tree (nodes, edges, ancestry, PAC conservation checks)
+- KronosNode, KronosEdge: a concept (identity = confluence of its parents) and a relationship
+- GeometricConfidence, KronosResponseGenerator: topology-based confidence and field-aware responses
+- FDOSerializer: PAC delta <-> FDO format conversion
+- TemporalIndex, EpisodeTracker: time-based retrieval and field evolution sequences
+- GraphBackend, VectorBackend, BackendFactory: persistence (SQLite, Neo4j, ChromaDB, Qdrant)
 
-Example (Semantic Memory):
-    from fracton.storage import KronosMemory, NodeType, RelationType
-    from pathlib import Path
+KronosMemory and KronosBackend (v1) were removed in v2; the v1 code is archived in legacy/v1_rag/.
 
-    # Create unified memory system
-    memory = KronosMemory(
-        storage_path=Path("./kronos_data"),
-        namespace="my_project",
-        device="cpu"
-    )
+Example:
+    from fracton.storage import KronosGraph, KronosNode
 
-    # Create graphs
-    await memory.create_graph("research", "Research papers and ideas")
-    await memory.create_graph("code", "Code and commits")
+    graph = KronosGraph()
+    graph.add_node(KronosNode(id="entropy", name="Entropy", definition="Disorder in a field."))
+    graph.add_node(KronosNode(id="sec", name="Symbolic Entropy Collapse",
+                              definition="Collapse driven by entropy.", parent_potentials=["entropy"]))
 
-    # Store memories
-    paper_id = await memory.store(
-        content="Attention Is All You Need - transformer architecture",
-        graph="research",
-        node_type=NodeType.PAPER,
-        importance=1.0
-    )
-
-    commit_id = await memory.store(
-        content="Implemented attention mechanism",
-        graph="code",
-        node_type=NodeType.COMMIT,
-        parent_id=None
-    )
-
-    # Link across graphs
-    await memory.link_across_graphs(
-        from_graph="code",
-        from_id=commit_id,
-        to_graph="research",
-        to_id=paper_id,
-        relation=RelationType.IMPLEMENTS
-    )
-
-    # Query with SEC resonance ranking
-    results = await memory.query(
-        query_text="attention mechanism implementations",
-        graphs=["research", "code"],
-        expand_graph=True
-    )
-
-    # Trace evolution
-    trace = await memory.trace_evolution("code", commit_id, direction="both")
-
-Example (Low-level PAC Storage):
-    from fracton.storage import KronosBackend
-    from fracton.core import PACSystem
-    from pathlib import Path
-
-    # Create persistent substrate
-    backend = KronosBackend(Path("./kronos_data"), namespace="gaia")
-    substrate = PACSystem(device='cuda', kronos_backend=backend)
-
-    # Patterns auto-persist to disk
-    node_id = substrate.inject(pattern)
-
-    # Save full state as episode
-    episode_id = substrate.save_state()
-
-    # Restore later
-    substrate.restore_state(episode_id)
+    graph.get_ancestors("sec")          # [KronosNode(id="entropy", ...)]
+    graph.verify_conservation("sec")    # True
 """
 
 # v2 Core Components

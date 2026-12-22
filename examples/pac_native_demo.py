@@ -20,7 +20,7 @@ def main():
     
     # 2. Create PAC-compliant physics engine
     print("2. Creating PAC-compliant physics engine...")
-    engine = fracton.create_physics_engine(
+    engine = fracton.core.create_physics_engine(
         xi_target=1.0571,  # Balance operator from PAC theory
         enable_pac_regulation=True
     )
